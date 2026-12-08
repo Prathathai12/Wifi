@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจำลองและค้นหาจุดติดตั้ง Wi-Fi อัจฉริยะ (ตึก 4)</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --success: #16a34a;
+            --warning: #ca8a04;
+            --danger: #dc2626;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+        * { box-sizing: border-box; font-family: 'Sarabun', 'Segoe UI', Tahoma, sans-serif; }
+        body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+        .container { max-width: 1150px; margin: 0 auto; }
+        header { background: var(--primary); color: white; padding: 18px 24px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        header h1 { margin: 0 0 6px 0; font-size: 1.4rem; }
+        header p { margin: 0; opacity: 0.9; font-size: 0.95rem; }
+        .grid-layout { display: grid; grid-template-columns: 1fr 360px; gap: 20px; }
+        @media (max-width: 900px) { .grid-layout { grid-template-columns: 1fr; } }
+        .card { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
+        .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; align-items: center; }
+        button { padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-success { background: var(--success); color: white; }
+        .btn-success:hover { background: #15803d; }
+        select { padding: 9px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.9rem; }
+        canvas { width: 100%; height: auto; border: 2px solid #94a3b8; border-radius: 8px; background: #fff; cursor: crosshair; display: block; }
+        .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 0.85rem; }
+        .legend-item { display: flex; align-items: center; gap: 6px; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+        .stat-box { background: #f1f5f9; padding: 12px 15px; border-radius: 8px; margin-bottom: 12px; }
+        .stat-title { font-size: 0.85rem; color: #64748b; margin-bottom: 4px; }
+        .stat-value { font-size: 1.25rem; font-weight: 700; color: var(--text); }
+        .formula-tag { display: inline-block; background: #dbeafe; color: #1e40af; font-size: 0.75rem; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+        .result-banner { padding: 14px; border-radius: 8px; margin-top: 10px; font-size: 0.9rem; line-height: 1.5; }
+        .banner-good { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+        .banner-warn { background: #fef9c3; border: 1px solid #fde047; color: #854d0e; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>📡 ระบบจำลองการแพร่กระจายคลื่นและหาจุดติดตั้ง Wi-Fi (ตึก 4)</h1>
+        <p>จำลองแปลนอาคารผนังอิฐปูนและห้องปรับอากาศ พร้อมอัลกอริทึมค้นหาจุดติดตั้งที่ครอบคลุมสูงสุด</p>
+    </header>
+
+    <div class="grid-layout">
+        <!-- ฝั่งซ้าย: พื้นที่วาดแปลนและแสดง Heatmap -->
+        <div class="card">
+            <div class="controls">
+                <label><strong>ย่านความถี่:</strong></label>
+                <select id="freqSelect" onchange="recalculate()">
+                    <option value="2.4">2.4 GHz (ทะลุกำแพงอิฐได้ดี)</option>
+                    <option value="5">5.0 GHz (ความเร็วสูง แต่แพ้กำแพงปูน)</option>
+                </select>
+                <button class="btn-success" onclick="findBestSpot()">✨ ค้นหาจุดติดตั้งที่ดีที่สุดอัตโนมัติ (Grid Search)</button>
+            </div>
+
+            <canvas id="floorCanvas" width="720" height="420"></canvas>
+
+            <div class="legend">
+                <div class="legend-item"><span class="dot" style="background:#2563eb; border:2px solid #fff;"></span> ตำแหน่งเราเตอร์ (คลิกบนแปลนเพื่อย้ายได้)</div>
+                <div class="legend-item"><span class="dot" style="background:#22c55e;"></span> สัญญาณดีมาก (ผ่านเกณฑ์ RSSI & SNR)</div>
+                <div class="legend-item"><span class="dot" style="background:#eab308;"></span> สัญญาณปานกลาง</div>
+                <div class="legend-item"><span class="dot" style="background:#ef4444;"></span> จุดอับสัญญาณ</div>
+                <div class="legend-item"><span style="display:inline-block;width:16px;height:4px;background:#334155;"></span> ผนังอิฐ/ปูน</div>
+                <div class="legend-item"><span style="display:inline-block;width:16px;height:4px;background:#d97706;"></span> ประตูไม้</div>
+            </div>
+        </div>
+
+        <!-- ฝั่งขวา: แผงแสดงผลการคำนวณตามสูตร -->
+        <div class="card">
+            <h3 style="margin-top:0;">📊 ผลการคำนวณจากแบบจำลอง</h3>
+
+            <div class="stat-box">
+                <div class="stat-title">ขนาดพื้นที่อาคาร <span class="formula-tag">สูตรที่ 1, 4, 5</span></div>
+                <div class="stat-value" id="areaDisplay">-</div>
+                <div style="font-size:0.85rem; color:#475569;" id="perimDisplay">-</div>
+            </div>
+
+            <div class="stat-box">
+                <div class="stat-title">พิกัดเราเตอร์ปัจจุบัน <span class="formula-tag">สูตรที่ 2, 4</span></div>
+                <div class="stat-value" id="posDisplay">-</div>
+            </div>
+
+            <div class="stat-box">
+                <div class="stat-title">พื้นที่ครอบคลุมสัญญาณเสถียร <span class="formula-tag">สูตรที่ 7, 8, 10, 11, 12</span></div>
+                <div class="stat-value" id="covDisplay" style="color:var(--primary); font-size:1.6rem;">0%</div>
+                <div style="font-size:0.82rem; color:#475569;" id="detailDisplay">-</div>
+            </div>
+
+            <div id="recommendationBox" class="result-banner banner-warn">
+                💡 <strong>คำแนะนำ:</strong> คลิกจุดใดก็ได้บนแปลนเพื่อทดสอบวางเราเตอร์ หรือกดปุ่มสีเขียวเพื่อให้ระบบคำนวณหาจุดที่ดีที่สุด
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('floorCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // สูตรที่ 4: การแปลงมาตราส่วน (กำหนดให้ 30 พิกเซล = 1 เมตรจริง)
+    const PIXELS_PER_METER = 30;
+
+    // ขอบเขตตึก 4 (กว้าง 21 เมตร x ยาว 11 เมตร)
+    const building = { x: 45, y: 45, w: 630, h: 330 };
+
+    // กำหนดโครงสร้างผนังอิฐปูน และประตู (ใช้ตรวจสอบจุดตัดในสูตรที่ 10 และค่าลดทอนสูตรที่ 8)
+    const walls = [
+        // ผนังรอบนอกอาคาร (อิฐปูน)
+        { x1: 45, y1: 45, x2: 675, y2: 45, type: 'brick' },
+        { x1: 675, y1: 45, x2: 675, y2: 375, type: 'brick' },
+        { x1: 675, y1: 375, x2: 45, y2: 375, type: 'brick' },
+        { x1: 45, y1: 375, x2: 45, y2: 45, type: 'brick' },
+
+        // ผนังกั้นห้องเรียนที่ 1 กับ ห้องเรียนที่ 2 (อิฐปูน)
+        { x1: 255, y1: 45, x2: 255, y2: 270, type: 'brick' },
+        // ผนังกั้นห้องเรียนที่ 2 กับ ห้องเรียนที่ 3 (อิฐปูน)
+        { x1: 465, y1: 45, x2: 465, y2: 270, type: 'brick' },
+
+        // ผนังหน้าห้องเรียนติดโถงทางเดิน + ประตูไม้
+        { x1: 45, y1: 270, x2: 120, y2: 270, type: 'brick' },
+        { x1: 120, y1: 270, x2: 165, y2: 270, type: 'door' }, // ประตูห้อง 1
+        { x1: 165, y1: 270, x2: 330, y2: 270, type: 'brick' },
+        { x1: 330, y1: 270, x2: 375, y2: 270, type: 'door' }, // ประตูห้อง 2
+        { x1: 375, y1: 270, x2: 540, y2: 270, type: 'brick' },
+        { x1: 540, y1: 270, x2: 585, y2: 270, type: 'door' }, // ประตูห้อง 3 (ห้องแอร์)
+        { x1: 585, y1: 270, x2: 675, y2: 270, type: 'brick' }
+    ];
+
+    // พื้นที่ห้องเรียน (ห้อง 3 เป็นห้องแอร์ มีสัญญาณรบกวน Noise Floor สูงกว่าห้องปกติ)
+    const rooms = [
+        { name: "ห้องเรียน 401 (พัดลม)", x: 45, y: 45, w: 210, h: 225, isAC: false },
+        { name: "ห้องเรียน 402 (พัดลม)", x: 255, y: 45, w: 210, h: 225, isAC: false },
+        { name: "ห้องเรียน 403 (ติดแอร์ ❄️)", x: 465, y: 45, w: 210, h: 225, isAC: true },
+        { name: "โถงทางเดินหน้าห้อง", x: 45, y: 270, w: 630, h: 105, isAC: false }
+    ];
+
+    // ตำแหน่งเริ่มต้นของเราเตอร์ (พิกัดบน Canvas)
+    let router = { x: 150, y: 150 };
+
+    // แสดงข้อมูลพื้นที่และเส้นรอบรูปอาคาร (สูตรที่ 1, 4, 5)
+    function initBuildingStats() {
+        const widthM = building.w / PIXELS_PER_METER;
+        const lengthM = building.h / PIXELS_PER_METER;
+        const area = widthM * lengthM; // สูตรที่ 1: A = W x L
+        const perimeter = 2 * (widthM + lengthM); // สูตรที่ 5: P = 2(W + L)
+        document.getElementById('areaDisplay').innerText = `${area.toFixed(1)} ตร.ม. (${widthM} × ${lengthM} ม.)`;
+        document.getElementById('perimDisplay').innerText = `เส้นรอบรูปอาคาร: ${perimeter.toFixed(1)} เมตร`;
+    }
+
+    // สูตรที่ 10: ตรวจสอบจุดตัดของเส้นตรง (Line Segment Intersection)
+    function ccw(A, B, C) {
+        return (C.y - A.y) * (B.x - A.x) > (B.y - A.y) * (C.x - A.x);
+    }
+    function isIntersecting(A, B, C, D) {
+        return ccw(A, C, D) !== ccw(B, C, D) && ccw(A, B, C) !== ccw(A, B, D);
+    }
+
+    // คำนวณคุณภาพสัญญาณ ณ จุด (px, py) เมื่อวางเราเตอร์ที่ (rx, ry)
+    function evaluatePoint(rx, ry, px, py, freq) {
+        // สูตรที่ 2 & 4: ระยะห่างระหว่างจุดและแปลงเป็นเมตรจริง
+        const distPx = Math.hypot(px - rx, py - ry);
+        const d = Math.max(distPx / PIXELS_PER_METER, 0.5); // ระยะขั้นต่ำ 0.5 ม.
+
+        // สูตรที่ 7: Log-Distance Path Loss Model
+        const P0 = freq === "2.4" ? -40 : -45; // ความแรงที่ 1 เมตร
+        const n = 2.2; // ค่าการสูญเสียในอาคาร
+        let rssi = P0 - 10 * n * Math.log10(d / 1.0);
+
+        // สูตรที่ 8 & 10: นับจำนวนผนังที่ตัดผ่านและหักลบค่าลดทอน
+        const lossBrick = freq === "2.4" ? 12 : 20;
+        const lossDoor = freq === "2.4" ? 4 : 6;
+
+        for (let w of walls) {
